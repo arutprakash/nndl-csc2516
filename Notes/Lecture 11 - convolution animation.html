@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Convolution as Matrix Multiplication</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        const ConvolutionAnimation = () => {
+          const [step, setStep] = useState(0);
+          const [isPlaying, setIsPlaying] = useState(false);
+          
+          const x = [
+            ['x₀₀', 'x₀₁', 'x₀₂', 'x₀₃'],
+            ['x₁₀', 'x₁₁', 'x₁₂', 'x₁₃'],
+            ['x₂₀', 'x₂₁', 'x₂₂', 'x₂₃'],
+            ['x₃₀', 'x₃₁', 'x₃₂', 'x₃₃']
+          ];
+          
+          const k = [
+            ['k₀₀', 'k₀₁'],
+            ['k₁₀', 'k₁₁']
+          ];
+          
+          const xFlat = x.flat();
+          
+          const C = [
+            [1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            [0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0],
+            [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1]
+          ];
+          
+          const convPositions = [
+            { row: 0, col: 0 },
+            { row: 0, col: 2 },
+            { row: 2, col: 0 },
+            { row: 2, col: 2 }
+          ];
+          
+          const flatIndices = [
+            [0, 1, 4, 5],
+            [2, 3, 6, 7],
+            [8, 9, 12, 13],
+            [10, 11, 14, 15]
+          ];
+          
+          useEffect(() => {
+            let interval;
+            if (isPlaying) {
+              interval = setInterval(() => {
+                setStep(s => (s + 1) % 5);
+              }, 2000);
+            }
+            return () => clearInterval(interval);
+          }, [isPlaying]);
+          
+          const reset = () => {
+            setStep(0);
+            setIsPlaying(false);
+          };
+          
+          const currentOutput = step === 0 ? -1 : step - 1;
+          const pos = currentOutput >= 0 ? convPositions[currentOutput] : null;
+          const indices = currentOutput >= 0 ? flatIndices[currentOutput] : [];
+          
+          // Simple icons using SVG
+          const PlayIcon = () => (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <polygon points="5 3 19 12 5 21 5 3"></polygon>
+            </svg>
+          );
+          
+          const PauseIcon = () => (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="6" y="4" width="4" height="16"></rect>
+              <rect x="14" y="4" width="4" height="16"></rect>
+            </svg>
+          );
+          
+          const ResetIcon = () => (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <polyline points="1 4 1 10 7 10"></polyline>
+              <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+            </svg>
+          );
+          
+          return (
+            <div className="w-full max-w-6xl mx-auto p-6 bg-gradient-to-br from-blue-50 to-indigo-50">
+              <h2 className="text-3xl font-bold text-center mb-6 text-indigo-900">
+                Convolution as Matrix Multiplication
+              </h2>
+              
+              <div className="mb-6 flex justify-center gap-4">
+                <button
+                  onClick={() => setIsPlaying(!isPlaying)}
+                  className="flex items-center gap-2 px-6 py-3 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors"
+                >
+                  {isPlaying ? <PauseIcon /> : <PlayIcon />}
+                  {isPlaying ? 'Pause' : 'Play'}
+                </button>
+                <button
+                  onClick={reset}
+                  className="flex items-center gap-2 px-6 py-3 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors"
+                >
+                  <ResetIcon />
+                  Reset
+                </button>
+              </div>
+              
+              <div className="grid grid-cols-2 gap-8">
+                <div className="bg-white p-6 rounded-xl shadow-lg">
+                  <h3 className="text-xl font-semibold mb-4 text-center text-indigo-800">
+                    Standard Convolution (stride=2)
+                  </h3>
+                  
+                  <div className="flex justify-center items-center gap-8 mb-6">
+                    <div className="relative">
+                      <div className="text-sm font-semibold mb-2 text-center">Input x</div>
+                      <div className="grid grid-cols-4 gap-1">
+                        {x.map((row, i) => row.map((val, j) => {
+                          const isActive = pos && i >= pos.row && i < pos.row + 2 && 
+                                           j >= pos.col && j < pos.col + 2;
+                          return (
+                            <div
+                              key={`${i}-${j}`}
+                              className={`w-12 h-12 flex items-center justify-center border-2 rounded text-xs font-medium transition-all duration-300 ${
+                                isActive 
+                                  ? 'bg-indigo-500 text-white border-indigo-600 scale-110' 
+                                  : 'bg-gray-50 border-gray-300 text-gray-700'
+                              }`}
+                            >
+                              {val}
+                            </div>
+                          );
+                        }))}
+                      </div>
+                    </div>
+                    
+                    <div>
+                      <div className="text-2xl font-bold text-gray-400">*</div>
+                    </div>
+                    
+                    <div>
+                      <div className="text-sm font-semibold mb-2 text-center">Kernel k</div>
+                      <div className="grid grid-cols-2 gap-1">
+                        {k.map((row, i) => row.map((val, j) => (
+                          <div
+                            key={`${i}-${j}`}
+                            className="w-12 h-12 flex items-center justify-center border-2 border-green-400 bg-green-100 rounded text-xs font-medium"
+                          >
+                            {val}
+                          </div>
+                        )))}
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <div className="flex justify-center">
+                    <div>
+                      <div className="text-sm font-semibold mb-2 text-center">Output</div>
+                      <div className="grid grid-cols-2 gap-2">
+                        {[0, 1, 2, 3].map(i => (
+                          <div
+                            key={i}
+                            className={`w-20 h-20 flex items-center justify-center border-2 rounded text-xs font-medium transition-all duration-300 ${
+                              currentOutput === i
+                                ? 'bg-purple-500 text-white border-purple-600 scale-110'
+                                : currentOutput > i
+                                ? 'bg-purple-200 border-purple-400 text-purple-800'
+                                : 'bg-gray-50 border-gray-300 text-gray-400'
+                            }`}
+                          >
+                            y{Math.floor(i/2)}{i%2}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                
+                <div className="bg-white p-6 rounded-xl shadow-lg">
+                  <h3 className="text-xl font-semibold mb-4 text-center text-indigo-800">
+                    Matrix-Vector Product: C × vec(x)
+                  </h3>
+                  
+                  <div className="flex flex-col items-center gap-4">
+                    <div className="flex items-center gap-4">
+                      <div>
+                        <div className="text-sm font-semibold mb-2 text-center">Matrix C (4×16)</div>
+                        <div className="flex flex-col gap-px">
+                          {C.map((row, i) => (
+                            <div key={i} className="flex gap-px">
+                              {row.map((val, j) => {
+                                const isActive = currentOutput === i && indices.includes(j);
+                                return (
+                                  <div
+                                    key={`${i}-${j}`}
+                                    className={`w-4 h-4 flex items-center justify-center text-xs transition-all duration-300 ${
+                                      isActive
+                                        ? 'bg-indigo-500 scale-125'
+                                        : val === 1
+                                        ? 'bg-green-200'
+                                        : 'bg-gray-100'
+                                    }`}
+                                    title={val === 1 ? 'k' : '0'}
+                                  />
+                                );
+                              })}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                      
+                      <div className="text-2xl font-bold text-gray-400">×</div>
+                      
+                      <div>
+                        <div className="text-sm font-semibold mb-2 text-center">vec(x)</div>
+                        <div className="grid grid-cols-1 gap-px">
+                          {xFlat.map((val, i) => {
+                            const isActive = indices.includes(i);
+                            return (
+                              <div
+                                key={i}
+                                className={`w-12 h-4 flex items-center justify-center text-xs font-medium transition-all duration-300 ${
+                                  isActive
+                                    ? 'bg-indigo-500 text-white scale-110'
+                                    : 'bg-gray-50 text-gray-600'
+                                }`}
+                              >
+                                {val}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                    
+                    <div className="mt-4">
+                      <div className="text-sm font-semibold mb-2 text-center">Output</div>
+                      <div className="grid grid-cols-2 gap-2">
+                        {[0, 1, 2, 3].map(i => (
+                          <div
+                            key={i}
+                            className={`w-20 h-20 flex items-center justify-center border-2 rounded text-xs font-medium transition-all duration-300 ${
+                              currentOutput === i
+                                ? 'bg-purple-500 text-white border-purple-600 scale-110'
+                                : currentOutput > i
+                                ? 'bg-purple-200 border-purple-400 text-purple-800'
+                                : 'bg-gray-50 border-gray-300 text-gray-400'
+                            }`}
+                          >
+                            y{Math.floor(i/2)}{i%2}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              
+              <div className="mt-6 p-4 bg-white rounded-lg shadow text-center">
+                <p className="text-sm text-gray-700">
+                  {step === 0 && "Click Play to start the animation"}
+                  {step > 0 && `Computing output y${Math.floor(currentOutput/2)}${currentOutput%2} using ${convPositions[currentOutput].row === 0 ? 'top' : 'bottom'}-${convPositions[currentOutput].col === 0 ? 'left' : 'right'} kernel position`}
+                </p>
+              </div>
+            </div>
+          );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<ConvolutionAnimation />);
+    </script>
+</body>
+</html>
